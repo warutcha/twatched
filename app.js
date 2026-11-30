@@ -24,6 +24,7 @@
     left: '<path d="M15 6l-6 6 6 6"/>',
     right: '<path d="M9 6l6 6-6 6"/>',
     stop: '<circle cx="12" cy="12" r="8.5"/><rect x="9.2" y="9.2" width="5.6" height="5.6" rx="1"/>',
+    pause: '<path d="M9 6.5v11M15 6.5v11"/>',
     play: '<path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.2-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z"/>',
     film: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 6v12M18 6v12"/>'
   };
@@ -64,7 +65,7 @@
     var total = ((h*60 + m - diff*60) % 1440 + 1440) % 1440;
     return pad(Math.floor(total/60)) + ':' + pad(total%60);
   }
-  var APP_VERSION = 'v2.27.0';
+  var APP_VERSION = 'v2.29.0';
 
   /* ---------------- date helpers ---------------- */
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
@@ -77,7 +78,7 @@
   }
   function isoDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
   function computeEpisodeDate(show, episodeNumber){
-    var d = schedDate(show, episodeNumber);
+    var d = epApplyTime(show, episodeNumber, schedDate(show, episodeNumber));
     if(show.aired){ var a = airedSince(show); if(isNaN(d.getTime()) || d.getTime() > a) return new Date(a); }
     return d;
   }
@@ -380,7 +381,7 @@
     var first = premiereCount(show);
     return n <= first ? 1 : 1 + Math.ceil((n - first) / per);
   }
-  function schedSig(show){ return (show.episodesPerAiring || 1) + '|' + (show.premiereEpisodes || 0) + '|' + (show.dayCounts || []).join(',') + '|' + JSON.stringify(show.epDates || {}); }
+  function schedSig(show){ return (show.episodesPerAiring || 1) + '|' + (show.premiereEpisodes || 0) + '|' + (show.dayCounts || []).join(',') + '|' + JSON.stringify(show.epDates || {}) + (show.epTimes ? '|' + JSON.stringify(show.epTimes) : ''); }
   function azSort(a){ return a.slice().sort(function(x, y){ return x.localeCompare(y, undefined, { sensitivity:'base' }) || (x < y ? -1 : x > y ? 1 : 0); }); }
   function genreSetOf(s){ return genreCategoryId(s.type === 'movie' ? 'movie' : s.category); }
   function watchLabel(s){ return s.watchLang === 'sub' ? 'Sub' : s.watchLang === 'dub' ? (s.dubLang ? s.dubLang + ' dub' : 'Dubbed') : ''; }
@@ -392,6 +393,7 @@
     state.genreEdit = false; state.genreRen = null; state.genreAdding = false; state.dubAdding = false;
     d.watchLang = (s && s.watchLang) || ''; d.dubLang = (s && s.dubLang) || ''; arInitDraft(d, s);
     state.planEdit = null; state.planAll = false; d.epDates = s && s.epDates ? JSON.parse(JSON.stringify(s.epDates)) : {};
+    d.epTimes = s && s.epTimes ? JSON.parse(JSON.stringify(s.epTimes)) : {}; state.epMode = null;
     if(d.type === 'movie') return;
     var dc = s ? dayCountsOf(s) : null, p = s ? parseInt(s.premiereEpisodes, 10) : 0;
     if(!dc && p > 0 && p !== (s.episodesPerAiring || 1)) dc = [p];
@@ -405,6 +407,8 @@
     if(s.type === 'movie') return;
     var pins = {}; Object.keys(d.epDates || {}).forEach(function(k){ var e = parseInt(k, 10); if(e > 0 && e <= (s.totalEpisodes || 0) && /^\d{4}-\d{2}-\d{2}$/.test(d.epDates[k] || '')) pins[String(e)] = d.epDates[k]; });
     if(Object.keys(pins).length) s.epDates = pins; else delete s.epDates;
+    var tms = {}; Object.keys(d.epTimes || {}).forEach(function(k){ var e = parseInt(k, 10), v = d.epTimes[k]; if(e > 0 && e <= (s.totalEpisodes || 0) && v && /^\d{2}:\d{2}$/.test(v.o || '')) tms[String(e)] = v.a ? { o:v.o, a:1 } : { o:v.o }; });
+    if(Object.keys(tms).length) s.epTimes = tms; else delete s.epTimes;
     var per = s.episodesPerAiring || 1, total = s.totalEpisodes || 1, out = [], acc = 0;
     if(d.dayMode === 'diff') (d.dayCounts || []).forEach(function(v){ v = parseInt(v, 10); if(v > 0 && acc < total){ out.push(Math.min(99, v)); acc += v; } });
     if(out.every(function(v){ return v === per; })) out = [];   // nothing different from the normal rule
@@ -412,7 +416,8 @@
   }
   function fxDraftSched(d){
     return { firstAirDate:d.firstAirDate, airDays:(d.airDays && d.airDays.length) ? d.airDays : [0], airTime:d.airTime || '20:00',
-      episodesPerAiring:Math.max(1, parseInt(d.episodesPerAiring, 10) || 1), dayCounts: d.dayMode === 'diff' ? d.dayCounts : null, skipDates:d.skipDates || null, epDates:d.epDates || null };
+      episodesPerAiring:Math.max(1, parseInt(d.episodesPerAiring, 10) || 1), dayCounts: d.dayMode === 'diff' ? d.dayCounts : null, skipDates:d.skipDates || null, epDates:d.epDates || null,
+      airTimeZone:d.airTimeZone || 'TH', airTimeOriginal:d.airTimeOriginal || d.airTime || '20:00', epTimes:d.epTimes || null };
   }
   function fxStep(v, action, i, label){
     return '<span class="fx-step"><button type="button" data-action="' + action + '" data-i="' + i + '" data-d="-1"' + (v <= 1 ? ' disabled' : '') + ' aria-label="Fewer episodes ' + label + '">−</button><b>' + v + '</b>' +
@@ -869,9 +874,10 @@
   }
   // release plan editor (in the Add / Edit form)
   function planEditorHtml(d, g){
-    var ep = state.planEdit, sh = fxDraftSched(d), cur = computeEpisodeDate(sh, ep), pinned = !!(d.epDates && d.epDates[String(ep)]);
+    var ep = state.planEdit, sh = fxDraftSched(d), cur = computeEpisodeDate(sh, ep), pinned = epHasOwn(d, ep);
+    if(state.epMode == null) state.epMode = epModeOf(d, ep);
     var pick = g.a === g.b ? '<b>Episode ' + ep + '</b>' : '<select id="fPlanEp" aria-label="Which episode">' + (function(){ var o = ''; for(var i = g.a; i <= g.b; i++) o += '<option value="' + i + '"' + (i === ep ? ' selected' : '') + '>Episode ' + i + '</option>'; return o; })() + '</select>';
-    return '<li class="plan-ed"><div class="plan-ed__in"><p>' + pick + ' airs on</p><input type="date" id="fPlanDate" value="' + isoDate(cur) + '">' +
+    return '<li class="plan-ed"><div class="plan-ed__in"><p>' + pick + ' airs on</p>' + epEdFields('fPlan', isoDate(cur), epClockB(sh, ep), state.epMode, sh) +
       '<div class="plan-ed__bt">' + (pinned ? '<button type="button" data-action="plan-reset">Back to normal</button>' : '<button type="button" data-action="plan-cancel">Cancel</button>') +
       '<button type="button" class="p" data-action="plan-save">Save</button></div></div></li>';
   }
@@ -883,25 +889,166 @@
   function planAction(act, btn){
     var d = state.formDraft; if(!d) return;
     if(!d.epDates) d.epDates = {};
-    if(act === 'plan-edit'){ var e = parseInt(btn.getAttribute('data-ep'), 10); state.planEdit = state.planEdit === e ? null : e; }
+    if(!d.epTimes) d.epTimes = {};
+    if(act === 'plan-edit'){ var e = parseInt(btn.getAttribute('data-ep'), 10); state.planEdit = state.planEdit === e ? null : e; state.epMode = null; }
     else if(act === 'plan-all') state.planAll = true;
     else if(act === 'plan-cancel') state.planEdit = null;
-    else if(act === 'plan-reset'){ delete d.epDates[String(state.planEdit)]; state.planEdit = null; }
+    else if(act === 'plan-reset'){ delete d.epDates[String(state.planEdit)]; delete d.epTimes[String(state.planEdit)]; state.planEdit = null; }
     else if(act === 'plan-save'){
-      var inp = document.getElementById('fPlanDate'), v = inp && inp.value;
-      if(v && !isNaN(new Date(v + 'T00:00:00').getTime())){
-        var sh = fxDraftSched(d), keep = {}; Object.keys(d.epDates).forEach(function(k){ if(k !== String(state.planEdit)) keep[k] = d.epDates[k]; });
-        var normal = computeEpisodeDate(Object.assign({}, sh, { epDates: keep }), state.planEdit);
-        if(isoDate(normal) === v) delete d.epDates[String(state.planEdit)]; else d.epDates[String(state.planEdit)] = v;
-      }
+      epChangeApply(d, fxDraftSched(d), state.planEdit, (document.getElementById('fPlanDate') || {}).value, (document.getElementById('fPlanTime') || {}).value, state.epMode);
       state.planEdit = null;
     }
     planRefresh();
   }
   document.addEventListener('change', function(e){
     if(e.target.id !== 'fPlanEp' || !state.formDraft) return;
-    state.planEdit = parseInt(e.target.value, 10); planRefresh();
+    state.planEdit = parseInt(e.target.value, 10); state.epMode = null; planRefresh();
   });
+
+  /* ---------------- v2.28: a different time for some episodes ----------------
+     show.epTimes = { "3": { o:"18:00", a:1 }, "10": { o:"17:00", a:1 } }: times as broadcast (in show.airTimeZone).
+     a:1 = this episode and the ones after it (until the next change); no a = only this episode. */
+  function epTimeList(show){
+    var m = show && show.epTimes; if(!m || typeof m !== 'object') return null;
+    var out = [];
+    Object.keys(m).forEach(function(k){ var e = parseInt(k, 10), v = m[k]; if(e > 0 && v && /^\d{2}:\d{2}$/.test(v.o || '')) out.push({ ep:e, o:v.o, a:!!v.a }); });
+    return out.length ? out.sort(function(x, y){ return x.ep - y.ep; }) : null;
+  }
+  // broadcast time set for episode n, or null when it uses the normal air time
+  function epTimeOwn(show, n){
+    var l = epTimeList(show), cur = null; if(!l) return null;
+    for(var i = 0; i < l.length && l[i].ep <= n; i++) if(l[i].ep === n || l[i].a) cur = l[i].o;
+    return cur;
+  }
+  function epBaseClock(show){ return (show.airTimeZone && show.airTimeZone !== 'TH') ? (show.airTimeOriginal || show.airTime || '20:00') : (show.airTime || '20:00'); }
+  function epClockB(show, n){ return epTimeOwn(show, n) || epBaseClock(show); }
+  function epApplyTime(show, n, d){
+    var o = epTimeOwn(show, n); if(!o || isNaN(d.getTime())) return d;
+    var t = convertToThaiTime(o, show.airTimeZone || 'TH').split(':'); d.setHours(parseInt(t[0], 10) || 0, parseInt(t[1], 10) || 0, 0, 0); return d;
+  }
+  function epModeOf(obj, ep){ var v = obj.epTimes && obj.epTimes[String(ep)]; return v ? (v.a ? 1 : 0) : 1; }
+  function epHasOwn(obj, ep){ var k = String(ep); return !!((obj.epDates && obj.epDates[k]) || (obj.epTimes && obj.epTimes[k])); }
+  // save a new date / time for one episode; a value equal to the normal one removes the change
+  function epChangeApply(obj, sched, ep, dv, tv, mode){
+    var k = String(ep);
+    if(!obj.epDates) obj.epDates = {}; if(!obj.epTimes) obj.epTimes = {};
+    if(dv && /^\d{4}-\d{2}-\d{2}$/.test(dv) && !isNaN(new Date(dv + 'T00:00:00').getTime())){
+      var keep = {}; Object.keys(obj.epDates).forEach(function(x){ if(x !== k) keep[x] = obj.epDates[x]; });
+      if(isoDate(schedDate(Object.assign({}, sched, { epDates: keep }), ep)) === dv) delete obj.epDates[k]; else obj.epDates[k] = dv;
+    }
+    if(tv && /^\d{2}:\d{2}$/.test(tv)){
+      var other = {}; Object.keys(obj.epTimes).forEach(function(x){ if(x !== k) other[x] = obj.epTimes[x]; });
+      if(epClockB(Object.assign({}, sched, { epTimes: other }), ep) === tv) delete obj.epTimes[k]; else obj.epTimes[k] = mode ? { o:tv, a:1 } : { o:tv };
+    }
+  }
+  function epClean(show){
+    if(show.epDates && !Object.keys(show.epDates).length) delete show.epDates;
+    if(show.epTimes && !Object.keys(show.epTimes).length) delete show.epTimes;
+  }
+  function epEdFields(idp, dIso, tB, mode, show){
+    var tz = (show.airTimeZone && show.airTimeZone !== 'TH') ? ((TZ_OPTIONS.filter(function(t){ return t.v === show.airTimeZone; })[0] || {}).l || show.airTimeZone) : '';
+    return '<div class="ep-ed2"><input type="date" id="' + idp + 'Date" value="' + dIso + '" aria-label="Date"><input type="time" id="' + idp + 'Time" value="' + tB + '" aria-label="Time' + (tz ? ' (' + tz + ')' : '') + '"></div>' +
+      (tz ? '<p class="ep-tzn">Time as broadcast · ' + tz + '</p>' : '') +
+      '<div class="ep-seg" role="group" aria-label="Which episodes get this time"><button type="button" data-action="ep-mode" data-v="0" aria-pressed="' + !mode + '"' + (mode ? '' : ' class="on"') + '>Only this episode</button>' +
+      '<button type="button" data-action="ep-mode" data-v="1" aria-pressed="' + !!mode + '"' + (mode ? ' class="on"' : '') + '>This and later</button></div>';
+  }
+  function epModePick(btn){
+    state.epMode = btn.getAttribute('data-v') === '1' ? 1 : 0;
+    Array.prototype.forEach.call(btn.parentNode.children, function(b){ var on = b === btn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  }
+  // series page: tap an episode that isn't watched yet
+  function etOpenSheet(showId, ep){
+    var show = getShow(showId); if(!show || show.type === 'movie' || show.aired || ep <= show.watched || ep > show.totalEpisodes) return;
+    var d = computeEpisodeDate(show, ep), own = epHasOwn(show, ep), at = ' data-show="' + show.id + '" data-ep="' + ep + '"';
+    state.epMode = epModeOf(show, ep);
+    stOpenSheet('<h4>Episode ' + ep + '</h4><p class="kk-sub">' + stEsc(show.title) + ' · ' + fmtDateTime(d) + '</p>' +
+      epEdFields('et', isoDate(d), epClockB(show, ep), state.epMode, show) +
+      '<div class="sk-acts et-acts">' + (own ? '<button type="button" class="btn btn-ghost" data-action="et-reset"' + at + '>Back to normal</button>' : '<button type="button" class="btn btn-ghost" data-action="stats-close-sheet">Cancel</button>') +
+      '<button type="button" class="btn btn-primary" data-action="et-save"' + at + '>Save</button></div>' +
+      '<button type="button" class="et-skip" data-action="et-skip"' + at + '>No episode on ' + fmtDate(d) + '? Mark a break</button>');
+  }
+  function etSave(showId, ep, reset){
+    var show = getShow(showId); if(!show) return; var k = String(ep);
+    if(reset){ if(show.epDates) delete show.epDates[k]; if(show.epTimes) delete show.epTimes[k]; }
+    else epChangeApply(show, show, ep, (document.getElementById('etDate') || {}).value, (document.getElementById('etTime') || {}).value, state.epMode);
+    epClean(show); stCloseSheet(); touch(); render();
+    showToast('Episode ' + ep + ' · ' + fmtDateTime(computeEpisodeDate(show, ep)));
+  }
+
+  /* ---------------- v2.29: save where I stopped ----------------
+     show.stop = { ep:2, s:1935, n:"café scene", at:<when saved> }: stopped 32:15 into episode 2 (the next one to watch).
+     Set with the pause button on the Up next card; listed under "Continue watching" on Home. Cleared when that episode is ticked. */
+  function stopOf(show){
+    var p = show && show.stop;
+    return (p && show.type !== 'movie' && !isDropped(show) && p.ep === (show.watched || 0) + 1 && p.ep <= show.totalEpisodes && p.s >= 0) ? p : null;
+  }
+  function stopFmt(sec){ sec = Math.max(0, Math.round(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + pad(m) : m) + ':' + pad(s); }
+  // "32:15", "1:05:30", "32.15", "32" (minutes), "3215" (32:15), "13015" (1:30:15)
+  function stopParse(v){
+    v = String(v || '').trim(); if(!v) return null;
+    var p;
+    if(/^\d+$/.test(v)){
+      if(v.length <= 2) p = [v, '0'];
+      else if(v.length <= 4) p = [v.slice(0, -2), v.slice(-2)];
+      else if(v.length <= 6) p = [v.slice(0, -4), v.slice(-4, -2), v.slice(-2)];
+      else return null;
+    } else {
+      if(!/^\d+([:.,\s]\d{1,2}){1,2}$/.test(v)) return null;
+      p = v.split(/[:.,\s]/);
+    }
+    p = p.map(function(x){ return parseInt(x, 10); });
+    if(p[p.length - 1] > 59 || (p.length === 3 && p[1] > 59)) return null;
+    return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+  }
+  function stopLeft(show, p){ var m = parseInt(show.episodeMinutes, 10); if(!(m > 0)) return null; return { pct: Math.min(100, Math.round(p.s / (m * 60) * 100)), left: Math.max(0, Math.ceil(m - p.s / 60)) }; }
+  function stopTagHtml(show){
+    var p = stopOf(show); if(!p) return '';
+    return '<span class="stop-tag">' + icon('pause') + '<span>' + stopFmt(p.s) + (p.n ? ' · “' + stEsc(p.n) + '”' : '') + '</span></span>';
+  }
+  function stopBtnHtml(show, ep){
+    var p = stopOf(show);
+    return '<button type="button" class="stop-btn' + (p ? ' on' : '') + '" data-action="stop-open" data-show="' + show.id + '" aria-label="' + (p ? 'Change where I stopped in' : 'Save where I stopped in') + ' episode ' + ep + ' of ' + stEsc(show.title) + '">' + icon('pause') + '</button>';
+  }
+  function continueHtml(){
+    var list = state.shows.filter(stopOf).sort(function(a, b){ return (b.stop.at || 0) - (a.stop.at || 0); });
+    if(!list.length) return '';
+    return '<p class="section-label">Continue watching</p><ul class="cw-list">' + list.map(function(s){
+      var p = s.stop, l = stopLeft(s, p);
+      return '<li class="cw-row" data-action="stop-open" data-show="' + s.id + '">' +
+        '<span class="cw-pic" style="' + (s.posterImage ? '' : posterStyle(s)) + '">' + posterImgTag(s, 'thumbnail') + (s.posterImage ? '' : '<i>' + initialOf(s) + '</i>') + '</span>' +
+        '<span class="cw-main"><b>' + stEsc(s.title) + '</b><small>Episode ' + p.ep + ' · stopped at ' + stopFmt(p.s) + (l ? ' · ' + l.left + ' min left' : '') + '</small>' +
+        (p.n ? '<small class="cw-note">“' + stEsc(p.n) + '”</small>' : '') +
+        (l ? '<span class="cw-bar"><i style="width:' + l.pct + '%"></i></span>' : '') + '</span>' +
+        '<button type="button" class="cw-done" data-action="check-episode" data-show="' + s.id + '" aria-label="Mark episode ' + p.ep + ' of ' + stEsc(s.title) + ' watched">Done</button></li>';
+    }).join('') + '</ul>';
+  }
+  function stopOpenSheet(showId){
+    var show = getShow(showId); if(!show || show.type === 'movie' || show.watched >= show.totalEpisodes) return;
+    var ep = show.watched + 1, p = stopOf(show);
+    stOpenSheet('<h4>Save where I stopped</h4><p class="kk-sub">' + stEsc(show.title) + ' · Episode ' + ep + (show.episodeMinutes ? ' · ' + show.episodeMinutes + ' min' : '') + '</p>' +
+      '<label class="stop-lab" for="stopT">Time</label><input id="stopT" class="stop-in stop-in--t" inputmode="decimal" autocomplete="off" placeholder="0:32:15" value="' + (p ? stopFmt(p.s) : '') + '">' +
+      '<p class="stop-hint" id="stopHint">Type minutes and seconds, like 32:15 or 3215.</p>' +
+      '<label class="stop-lab" for="stopN">Note (optional)</label><input id="stopN" class="stop-in" maxlength="80" autocomplete="off" placeholder="e.g. café scene" value="' + (p && p.n ? stEsc(p.n) : '') + '">' +
+      '<div class="sk-acts stop-acts"><button type="button" class="btn btn-ghost" data-action="stats-close-sheet">Cancel</button><button type="button" class="btn btn-primary" data-action="stop-save" data-show="' + show.id + '">Save</button></div>' +
+      (p ? '<button type="button" class="et-skip" data-action="stop-clear" data-show="' + show.id + '">Clear the saved time</button>' : ''));
+    stopPreview();
+  }
+  function stopPreview(){
+    var t = document.getElementById('stopT'), h = document.getElementById('stopHint'); if(!t || !h) return;
+    var v = t.value.trim(), s = stopParse(v);
+    h.classList.toggle('bad', !!v && s == null);
+    h.textContent = !v ? 'Type minutes and seconds, like 32:15 or 3215.' : s == null ? 'Type a time like 32:15 or 1:05:30.' : 'Stopped at ' + stopFmt(s);
+  }
+  function stopSave(showId, clear){
+    var show = getShow(showId); if(!show) return;
+    if(clear){ delete show.stop; stCloseSheet(); touch(); render(); showToast('Saved time cleared'); return; }
+    var s = stopParse((document.getElementById('stopT') || {}).value), n = ((document.getElementById('stopN') || {}).value || '').trim().slice(0, 80);
+    if(s == null){ stopPreview(); var h = document.getElementById('stopHint'); if(h) h.classList.add('bad'); var t = document.getElementById('stopT'); if(t) t.focus(); return; }
+    show.stop = { ep: show.watched + 1, s: s, at: Date.now() }; if(n) show.stop.n = n;
+    stCloseSheet(); touch(); render(); showToast('Saved · Episode ' + show.stop.ep + ' at ' + stopFmt(s));
+  }
+  document.addEventListener('input', function(e){ if(e.target && e.target.id === 'stopT') stopPreview(); });
+  document.addEventListener('change', function(e){ if(e.target && e.target.id === 'stopT'){ var s = stopParse(e.target.value); if(s != null) e.target.value = stopFmt(s); } });
 
   /* ---------------- local storage ----------------
      The app's data (with all poster/cast photos) has outgrown localStorage's ~5 MB cap on iPhone, which
@@ -2174,7 +2321,7 @@
     } else {
       active.forEach(function(a){
         var waiting = upWaiting(a.show, now);
-        out += '<article class="ep-card' + (waiting >= 3 ? ' ep-card--pile3' : waiting === 2 ? ' ep-card--pile2' : '') + '" data-show="' + a.show.id + '" data-action="open-detail">' +
+        out += '<article class="ep-card ep-card--stop' + (waiting >= 3 ? ' ep-card--pile3' : waiting === 2 ? ' ep-card--pile2' : '') + '" data-show="' + a.show.id + '" data-action="open-detail">' +
           '<div class="ep-card__stub" style="' + (a.show.posterImage ? '' : posterStyle(a.show)) + '">' +
             posterImgTag(a.show,'thumbnail') +
             (a.show.posterImage ? '' : '<span class="ep-card__initial">' + initialOf(a.show) + '</span>') +
@@ -2184,12 +2331,14 @@
             '<p class="ep-card__show">' + a.show.title + '</p>' +
             '<h3 class="ep-card__ep">Episode ' + a.info.number + (waiting > 1 ? '<span class="ep-card__count" aria-label="' + waiting + ' episodes out and not watched yet">×' + waiting + '</span>' : '') + '</h3>' +
             '<p class="ep-card__meta">' + (a.show.aired ? airedLabel(a.show) : 'Released ' + fmtDateTime(a.info.airDate)) + (a.show.episodeMinutes ? ' · ' + a.show.episodeMinutes + ' min' : '') + '</p>' +
+            stopTagHtml(a.show) + stopBtnHtml(a.show, a.info.number) +
           '</div>' +
           '<button class="check-btn" data-action="check-episode" data-show="' + a.show.id + '" aria-label="Mark episode ' + a.info.number + ' of ' + a.show.title + ' watched">' + icon('check') + '</button>' +
         '</article>';
       });
     }
 
+    out += continueHtml();
     if(comingUpAll.length){
       out += '<p class="section-label">Coming up</p>';
       out += '<div class="day-chips" style="margin-bottom:10px;">' +
@@ -2548,14 +2697,15 @@
     if(!d.firstAirDate || isNaN(new Date(d.firstAirDate + 'T00:00:00').getTime())) return '<p class="crop-hint" style="margin:0">Set the date episode 1 airs to see the plan.</p>';
     var sh = fxDraftSched(d);
     var groups = [], i, dt, k;
-    for(i = 1; i <= Math.min(total, 400); i++){ dt = computeEpisodeDate(sh, i); k = dt.toDateString();
+    for(i = 1; i <= Math.min(total, 400); i++){ dt = computeEpisodeDate(sh, i); k = dt.toDateString() + ' ' + dt.getHours() + ':' + dt.getMinutes();
       if(!groups.length || groups[groups.length-1].k !== k) groups.push({ k:k, d:dt, a:i, b:i }); else groups[groups.length-1].b = i; }
     var pins = d.epDates || {};
     if(state.planEdit && !groups.some(function(g){ return state.planEdit >= g.a && state.planEdit <= g.b; })) state.planEdit = null;
     var row = function(g){
-      var moved = false; for(var e = g.a; e <= g.b; e++) if(pins[String(e)]) moved = true;
+      var moved = false, tch = false, tms = d.epTimes || {}; for(var e = g.a; e <= g.b; e++){ if(pins[String(e)]) moved = true; if(tms[String(e)]) tch = true; }
+      var own = epTimeOwn(sh, g.a); if(own && convertToThaiTime(own, sh.airTimeZone) !== sh.airTime) tch = true;
       var on = state.planEdit && state.planEdit >= g.a && state.planEdit <= g.b;
-      return '<li class="plan-row' + (on ? ' on' : '') + '"><button type="button" data-action="plan-edit" data-ep="' + g.a + '" aria-expanded="' + !!on + '" aria-label="Change the date of ' + (g.a === g.b ? 'episode ' + g.a : 'episodes ' + g.a + ' to ' + g.b) + '"><span>' + fmtDate(g.d) + (moved ? '<i class="plan-moved">moved</i>' : '') + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></button></li>' + (on ? planEditorHtml(d, g) : '');
+      return '<li class="plan-row' + (on ? ' on' : '') + '"><button type="button" data-action="plan-edit" data-ep="' + g.a + '" aria-expanded="' + !!on + '" aria-label="Change the date or time of ' + (g.a === g.b ? 'episode ' + g.a : 'episodes ' + g.a + ' to ' + g.b) + '"><span>' + fmtDate(g.d) + ' <em class="plan-t' + (tch ? ' ch' : '') + '">' + fmtTime(g.d) + '</em>' + (moved ? '<i class="plan-moved">moved</i>' : '') + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></button></li>' + (on ? planEditorHtml(d, g) : '');
     };
     var cut = groups.length > 7 && !state.planAll;
     if(cut && state.planEdit && groups.slice(5, groups.length - 1).some(function(g){ return state.planEdit >= g.a && state.planEdit <= g.b; })) cut = false;
@@ -2756,7 +2906,7 @@
         '<div class="field"><label>Episode length (minutes)</label><input type="number" id="f_epmin" data-field="episodeMinutes" min="1" value="' + (d.episodeMinutes||'') + '" placeholder="e.g. 45"></div>' +
         (d.aired ? '' : '<div class="field"><label>Air days</label><div class="day-chips">' + dayChips + '</div></div>' +
         '<div class="sched-drop"><div id="fxDays">' + fxDaysHtml(d) + '</div>' +
-        '<div class="field"><label>Release plan <span style="font-weight:400;color:var(--text-muted);">· tap a date to move one episode</span></label><div class="release-plan" id="f_plan">' + releasePlanHtml(d) + '</div><p class="plan-hint">Episodes after a moved one carry on from it on the normal air days.</p></div></div><!--/sched-drop-->' +
+        '<div class="field"><label>Release plan <span style="font-weight:400;color:var(--text-muted);">· tap to change a date or time</span></label><div class="release-plan" id="f_plan">' + releasePlanHtml(d) + '</div><p class="plan-hint">A moved date carries on to later episodes. A new time can be for one episode or for later ones too.</p></div></div><!--/sched-drop-->' +
         '<div class="field"><label>Air time (as broadcast)</label><div class="two-col">' +
           '<select id="f_origtz" data-tz-input>' + TZ_OPTIONS.map(function(tz){ return '<option value="' + tz.v + '"' + ((d.airTimeZone||'TH')===tz.v?' selected':'') + '>' + tz.l + '</option>'; }).join('') + '</select>' +
           '<input type="time" id="f_origtime" data-origtime-input value="' + (d.airTimeOriginal||d.airTime) + '">' +
@@ -2879,7 +3029,7 @@
   // the times of upcoming episodes, from the same calculation the app uses everywhere
   function pushPlanSig(){
     return JSON.stringify(state.shows.filter(function(s){ return s.type !== 'movie'; }).map(function(s){
-      return [s.id, s.title, s.firstAirDate, s.airDays, s.airTime, s.episodesPerAiring || 1, s.premiereEpisodes || 0, s.totalEpisodes, s.skipDates || [], isDropped(s) ? 1 : 0, s.dayCounts || [], s.aired ? 1 : 0, s.epDates || {}]; }));
+      return [s.id, s.title, s.firstAirDate, s.airDays, s.airTime, s.episodesPerAiring || 1, s.premiereEpisodes || 0, s.totalEpisodes, s.skipDates || [], isDropped(s) ? 1 : 0, s.dayCounts || [], s.aired ? 1 : 0, s.epDates || {}].concat(s.epTimes ? [s.epTimes] : []); }));
   }
   function pushPlanItems(){
     var now = Date.now(), items = [];
@@ -3233,7 +3383,7 @@
   document.addEventListener('pointerdown', function(e){
     var card = e.target.closest && (e.target.closest('.ep-card[data-show]') || e.target.closest('.tile[data-show]'));
     if(card && card.classList.contains('tile') && (e.target.closest('.tile-rm') || !skTileCanMenu(card))) card = null;
-    if(!card || e.target.closest('.check-btn') || (e.pointerType === 'mouse' && e.button !== 0) || document.getElementById('skMenu')) return;
+    if(!card || e.target.closest('.check-btn') || e.target.closest('.stop-btn') || (e.pointerType === 'mouse' && e.button !== 0) || document.getElementById('skMenu')) return;
     skPressCancel(); skPress.card = card; skPress.x = e.clientX; skPress.y = e.clientY;
     card.classList.add('sk-pressing');
     skPress.timer = setTimeout(function(){ var c = skPress.card; skPress.timer = null; skPress.card = null; if(!c || !document.body.contains(c)) return; skPress.fired = Date.now(); skMenuOpen(c); }, SK_HOLD);
@@ -3353,6 +3503,7 @@
         if(show.watched >= show.totalEpisodes) show.completedAt = Date.now();
         if(!show.watchLog) show.watchLog = {};
         show.watchLog[String(show.watched)] = Date.now();   // for Stats: when this episode was watched
+        if(show.stop && show.stop.ep <= show.watched) delete show.stop;
         touch();
         // The episode is already saved as watched here — the sheet only adds an optional rating.
         openRateSheet(show.id, show.watched, true);
@@ -3616,7 +3767,13 @@
           }
         })(); break;
       case 'skip-ask':
+        etOpenSheet(btn.getAttribute('data-show'), parseInt(btn.getAttribute('data-ep'),10)); break;
+      case 'et-skip':
         skOpenSheet(btn.getAttribute('data-show'), parseInt(btn.getAttribute('data-ep'),10)); break;
+      case 'et-save': case 'et-reset':
+        etSave(btn.getAttribute('data-show'), parseInt(btn.getAttribute('data-ep'),10), action === 'et-reset'); break;
+      case 'ep-mode':
+        epModePick(btn); break;
       case 'skip-confirm':
         skConfirm(btn.getAttribute('data-show'), btn.getAttribute('data-date')); break;
       case 'skip-undo':
@@ -3735,6 +3892,10 @@
         stShareGo(); break;
       case 'check-episode':
         checkEpisode(btn.getAttribute('data-show')); break;
+      case 'stop-open':
+        stopOpenSheet(btn.getAttribute('data-show')); break;
+      case 'stop-save': case 'stop-clear':
+        stopSave(btn.getAttribute('data-show'), action === 'stop-clear'); break;
       case 'uncheck-episode':
         (function(){
           var s = getShow(btn.getAttribute('data-show'));
@@ -4091,6 +4252,7 @@
       state.formDraft.airTime = thai;
       var thaiEl = document.getElementById('f_thaitime');
       if(thaiEl) thaiEl.value = thai;
+      if(document.getElementById('f_plan')) planRefresh();
       return;
     }
     if(t.matches('[data-crop-zoom]') && state.formDraft){
@@ -4125,6 +4287,7 @@
       state.formDraft.airTime = thai;
       var thaiEl = document.getElementById('f_thaitime');
       if(thaiEl) thaiEl.value = thai;
+      if(document.getElementById('f_plan')) planRefresh();
       return;
     }
     if(e.target && e.target.id === 'posterFileInput' && state.formDraft){
