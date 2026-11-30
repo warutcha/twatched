@@ -864,6 +864,25 @@
   .off-acc__b{ padding:0 12px 10px 52px; } .off-acc__b p{ margin:0; font-size:13px; line-height:1.65; color:var(--text); }
   .off-empty{ font-size:13px; color:var(--text-muted); margin:6px 0 0; }
   .off-foot{ margin:14px 0 0; padding:11px 13px; border-radius:14px; background:var(--surface-2); font-size:12.5px; line-height:1.45; color:var(--text-muted); }
+  /* v2.27: move single episodes in the release plan */
+  .release-plan li.plan-row{ padding:0; }
+  .plan-row > button{ display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; padding:8px 0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .plan-row > button span{ color:var(--text-muted); font-weight:600; }
+  .plan-row > button b{ font-weight:700; }
+  .plan-row.on > button{ color:var(--teal); } .plan-row.on > button span{ color:var(--teal); }
+  .plan-moved{ display:inline-block; margin-left:6px; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:800; color:#7C5518; background:color-mix(in srgb, var(--gold) 22%, transparent); }
+  [data-theme="dark"] .plan-moved{ color:#E9C27A; }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .plan-moved{ color:#E9C27A; } }
+  .release-plan li.plan-ed{ display:block; padding:4px 0 10px; }
+  .plan-ed__in{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px; box-shadow:0 8px 22px rgba(0,0,0,.10); }
+  .plan-ed__in p{ margin:0 0 8px; font-size:13.5px; color:var(--text); }
+  .plan-ed__in select{ font:700 14px var(--font-body); color:var(--text); background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:4px 6px; }
+  .field .plan-ed__in input[type=date]{ width:100%; box-sizing:border-box; }
+  .plan-ed__bt{ display:flex; gap:8px; margin-top:10px; }
+  .plan-ed__bt button{ flex:1; padding:9px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:800 13px var(--font-body); cursor:pointer; }
+  .plan-ed__bt button.p{ background:var(--gold); border-color:var(--gold); color:#241a05; }
+  .release-plan li.more.plan-more{ padding:0; } .plan-more > button{ display:flex; justify-content:space-between; width:100%; padding:8px 0; border:0; background:none; font:inherit; color:var(--teal); font-weight:700; cursor:pointer; }
+  .plan-hint{ margin:6px 0 0; font-size:11.5px; color:var(--text-muted); }
   .st-pill:disabled{ opacity:.35; cursor:default; }
   .st-pill small{ display:block; font-size:10px; font-weight:600; opacity:.75; margin-top:2px; }
   .st-weeks{ display:flex; flex-direction:column; gap:6px; }
@@ -967,6 +986,6 @@
     <input type="file" accept="image/*" id="posterFileInput" style="display:none">
     <input type="file" accept="image/*" id="castFileInput" style="display:none">
   </div>
-<script src="app.js?v=240"></script>
+<script src="app.js?v=241"></script>
 </body>
 </html>

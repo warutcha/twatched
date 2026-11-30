@@ -64,7 +64,7 @@
     var total = ((h*60 + m - diff*60) % 1440 + 1440) % 1440;
     return pad(Math.floor(total/60)) + ':' + pad(total%60);
   }
-  var APP_VERSION = 'v2.26.0';
+  var APP_VERSION = 'v2.27.0';
 
   /* ---------------- date helpers ---------------- */
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
@@ -77,7 +77,7 @@
   }
   function isoDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
   function computeEpisodeDate(show, episodeNumber){
-    var d = occurrenceDate(show, epOccurrence(show, episodeNumber));
+    var d = schedDate(show, episodeNumber);
     if(show.aired){ var a = airedSince(show); if(isNaN(d.getTime()) || d.getTime() > a) return new Date(a); }
     return d;
   }
@@ -380,7 +380,7 @@
     var first = premiereCount(show);
     return n <= first ? 1 : 1 + Math.ceil((n - first) / per);
   }
-  function schedSig(show){ return (show.episodesPerAiring || 1) + '|' + (show.premiereEpisodes || 0) + '|' + (show.dayCounts || []).join(','); }
+  function schedSig(show){ return (show.episodesPerAiring || 1) + '|' + (show.premiereEpisodes || 0) + '|' + (show.dayCounts || []).join(',') + '|' + JSON.stringify(show.epDates || {}); }
   function azSort(a){ return a.slice().sort(function(x, y){ return x.localeCompare(y, undefined, { sensitivity:'base' }) || (x < y ? -1 : x > y ? 1 : 0); }); }
   function genreSetOf(s){ return genreCategoryId(s.type === 'movie' ? 'movie' : s.category); }
   function watchLabel(s){ return s.watchLang === 'sub' ? 'Sub' : s.watchLang === 'dub' ? (s.dubLang ? s.dubLang + ' dub' : 'Dubbed') : ''; }
@@ -391,6 +391,7 @@
     var d = state.formDraft; if(!d) return; var s = d.id ? getShow(d.id) : null;
     state.genreEdit = false; state.genreRen = null; state.genreAdding = false; state.dubAdding = false;
     d.watchLang = (s && s.watchLang) || ''; d.dubLang = (s && s.dubLang) || ''; arInitDraft(d, s);
+    state.planEdit = null; state.planAll = false; d.epDates = s && s.epDates ? JSON.parse(JSON.stringify(s.epDates)) : {};
     if(d.type === 'movie') return;
     var dc = s ? dayCountsOf(s) : null, p = s ? parseInt(s.premiereEpisodes, 10) : 0;
     if(!dc && p > 0 && p !== (s.episodesPerAiring || 1)) dc = [p];
@@ -402,6 +403,8 @@
     if(d.watchLang === 'dub' && d.dubLang) s.dubLang = d.dubLang; else delete s.dubLang;
     arApply(s, d);
     if(s.type === 'movie') return;
+    var pins = {}; Object.keys(d.epDates || {}).forEach(function(k){ var e = parseInt(k, 10); if(e > 0 && e <= (s.totalEpisodes || 0) && /^\d{4}-\d{2}-\d{2}$/.test(d.epDates[k] || '')) pins[String(e)] = d.epDates[k]; });
+    if(Object.keys(pins).length) s.epDates = pins; else delete s.epDates;
     var per = s.episodesPerAiring || 1, total = s.totalEpisodes || 1, out = [], acc = 0;
     if(d.dayMode === 'diff') (d.dayCounts || []).forEach(function(v){ v = parseInt(v, 10); if(v > 0 && acc < total){ out.push(Math.min(99, v)); acc += v; } });
     if(out.every(function(v){ return v === per; })) out = [];   // nothing different from the normal rule
@@ -409,7 +412,7 @@
   }
   function fxDraftSched(d){
     return { firstAirDate:d.firstAirDate, airDays:(d.airDays && d.airDays.length) ? d.airDays : [0], airTime:d.airTime || '20:00',
-      episodesPerAiring:Math.max(1, parseInt(d.episodesPerAiring, 10) || 1), dayCounts: d.dayMode === 'diff' ? d.dayCounts : null, skipDates:d.skipDates || null };
+      episodesPerAiring:Math.max(1, parseInt(d.episodesPerAiring, 10) || 1), dayCounts: d.dayMode === 'diff' ? d.dayCounts : null, skipDates:d.skipDates || null, epDates:d.epDates || null };
   }
   function fxStep(v, action, i, label){
     return '<span class="fx-step"><button type="button" data-action="' + action + '" data-i="' + i + '" data-d="-1"' + (v <= 1 ? ' disabled' : '') + ' aria-label="Fewer episodes ' + label + '">−</button><b>' + v + '</b>' +
@@ -426,7 +429,7 @@
     var okDate = d.firstAirDate && !isNaN(new Date(d.firstAirDate + 'T00:00:00').getTime());
     d.dayCounts.forEach(function(v, i){
       var a = acc + 1, b = Math.min(total, acc + v); acc += v;
-      rows += '<div class="fx-day"><div class="fx-day__t"><b>Day ' + (i + 1) + '</b>' + (okDate ? ' · ' + fmtDate(occurrenceDate(sh, i + 1)) : '') +
+      rows += '<div class="fx-day"><div class="fx-day__t"><b>Day ' + (i + 1) + '</b>' + (okDate && a <= total ? ' · ' + fmtDate(computeEpisodeDate(sh, a)) : okDate ? ' · ' + fmtDate(occurrenceDate(sh, i + 1)) : '') +
         '<small>' + (a > total ? 'No episodes left' : a === b ? 'Ep ' + a : 'Ep ' + a + '–' + b) + '</small></div>' + fxStep(v, 'fx-day-step', i, 'on day ' + (i + 1)) +
         (d.dayCounts.length > 1 && i === d.dayCounts.length - 1 ? '<button type="button" class="fx-day__x" data-action="fx-day-del" aria-label="Remove day ' + (i + 1) + '">' + icon('close') + '</button>' : d.dayCounts.length > 1 ? '<span class="fx-day__sp"></span>' : '') + '</div>';
     });
@@ -837,6 +840,68 @@
   // back online: sync straight away
   window.addEventListener('online', function(){ netDown = false; if(!booted) return; render(); syncAndMaybeRender(); });
   window.addEventListener('offline', function(){ if(booted) render(); });
+
+  /* ---------------- v2.27: move single episodes ----------------
+     show.epDates = { "2": "2026-11-29" }: episode 2 airs on that date (at the usual time). Episodes after a moved
+     one carry on from it on the normal air days (and per-day counts / breaks). Set by tapping a date in the release plan. */
+  function epPinsOf(show){
+    var m = show && show.epDates; if(!m || typeof m !== 'object') return null;
+    var out = [];
+    Object.keys(m).forEach(function(k){ var e = parseInt(k, 10), d = m[k]; if(e > 0 && /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(new Date(d + 'T00:00:00').getTime())) out.push({ ep:e, d:d }); });
+    return out.length ? out.sort(function(a, b){ return a.ep - b.ep; }) : null;
+  }
+  // the k-th air day after a date (not counting that date), skipping break days
+  function airDayAfter(show, from, k){
+    var days = (show.airDays && show.airDays.length) ? show.airDays : [from.getDay()], skip = (show.skipDates && show.skipDates.length) ? show.skipDates : null;
+    var c = new Date(from), n = 0, guard = 0;
+    while(n < k && guard < 3000){ c.setDate(c.getDate() + 1); guard++; if(days.indexOf(c.getDay()) !== -1 && !(skip && skip.indexOf(isoDate(c)) !== -1)) n++; }
+    return c;
+  }
+  function schedDate(show, n){
+    var pins = epPinsOf(show), p = null;
+    if(pins) for(var i = pins.length - 1; i >= 0; i--) if(pins[i].ep <= n){ p = pins[i]; break; }
+    if(!p) return occurrenceDate(show, epOccurrence(show, n));
+    var t = (show.airTime || '20:00').split(':'), h = parseInt(t[0], 10) || 0, m = parseInt(t[1], 10) || 0;
+    var k = epOccurrence(show, n) - epOccurrence(show, p.ep), out = new Date(p.d + 'T00:00:00');
+    if(k > 0) out = airDayAfter(show, out, k);
+    out.setHours(h, m, 0, 0);
+    return out;
+  }
+  // release plan editor (in the Add / Edit form)
+  function planEditorHtml(d, g){
+    var ep = state.planEdit, sh = fxDraftSched(d), cur = computeEpisodeDate(sh, ep), pinned = !!(d.epDates && d.epDates[String(ep)]);
+    var pick = g.a === g.b ? '<b>Episode ' + ep + '</b>' : '<select id="fPlanEp" aria-label="Which episode">' + (function(){ var o = ''; for(var i = g.a; i <= g.b; i++) o += '<option value="' + i + '"' + (i === ep ? ' selected' : '') + '>Episode ' + i + '</option>'; return o; })() + '</select>';
+    return '<li class="plan-ed"><div class="plan-ed__in"><p>' + pick + ' airs on</p><input type="date" id="fPlanDate" value="' + isoDate(cur) + '">' +
+      '<div class="plan-ed__bt">' + (pinned ? '<button type="button" data-action="plan-reset">Back to normal</button>' : '<button type="button" data-action="plan-cancel">Cancel</button>') +
+      '<button type="button" class="p" data-action="plan-save">Save</button></div></div></li>';
+  }
+  function planRefresh(){
+    var d = state.formDraft; if(!d) return;
+    var el = document.getElementById('f_plan'); if(el) el.innerHTML = releasePlanHtml(d);
+    var box = document.getElementById('fxDays'); if(box && d.dayMode === 'diff') box.innerHTML = fxDaysHtml(d);
+  }
+  function planAction(act, btn){
+    var d = state.formDraft; if(!d) return;
+    if(!d.epDates) d.epDates = {};
+    if(act === 'plan-edit'){ var e = parseInt(btn.getAttribute('data-ep'), 10); state.planEdit = state.planEdit === e ? null : e; }
+    else if(act === 'plan-all') state.planAll = true;
+    else if(act === 'plan-cancel') state.planEdit = null;
+    else if(act === 'plan-reset'){ delete d.epDates[String(state.planEdit)]; state.planEdit = null; }
+    else if(act === 'plan-save'){
+      var inp = document.getElementById('fPlanDate'), v = inp && inp.value;
+      if(v && !isNaN(new Date(v + 'T00:00:00').getTime())){
+        var sh = fxDraftSched(d), keep = {}; Object.keys(d.epDates).forEach(function(k){ if(k !== String(state.planEdit)) keep[k] = d.epDates[k]; });
+        var normal = computeEpisodeDate(Object.assign({}, sh, { epDates: keep }), state.planEdit);
+        if(isoDate(normal) === v) delete d.epDates[String(state.planEdit)]; else d.epDates[String(state.planEdit)] = v;
+      }
+      state.planEdit = null;
+    }
+    planRefresh();
+  }
+  document.addEventListener('change', function(e){
+    if(e.target.id !== 'fPlanEp' || !state.formDraft) return;
+    state.planEdit = parseInt(e.target.value, 10); planRefresh();
+  });
 
   /* ---------------- local storage ----------------
      The app's data (with all poster/cast photos) has outgrown localStorage's ~5 MB cap on iPhone, which
@@ -2485,9 +2550,17 @@
     var groups = [], i, dt, k;
     for(i = 1; i <= Math.min(total, 400); i++){ dt = computeEpisodeDate(sh, i); k = dt.toDateString();
       if(!groups.length || groups[groups.length-1].k !== k) groups.push({ k:k, d:dt, a:i, b:i }); else groups[groups.length-1].b = i; }
-    var row = function(g){ return '<li><span>' + fmtDate(g.d) + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></li>'; };
-    var shown = groups.length > 7 ? groups.slice(0,5) : groups;
-    return '<ul>' + shown.map(row).join('') + (groups.length > 7 ? '<li class="more"><span>…</span><b>' + (groups.length - 6) + ' more</b></li>' + row(groups[groups.length-1]) : '') + '</ul>';
+    var pins = d.epDates || {};
+    if(state.planEdit && !groups.some(function(g){ return state.planEdit >= g.a && state.planEdit <= g.b; })) state.planEdit = null;
+    var row = function(g){
+      var moved = false; for(var e = g.a; e <= g.b; e++) if(pins[String(e)]) moved = true;
+      var on = state.planEdit && state.planEdit >= g.a && state.planEdit <= g.b;
+      return '<li class="plan-row' + (on ? ' on' : '') + '"><button type="button" data-action="plan-edit" data-ep="' + g.a + '" aria-expanded="' + !!on + '" aria-label="Change the date of ' + (g.a === g.b ? 'episode ' + g.a : 'episodes ' + g.a + ' to ' + g.b) + '"><span>' + fmtDate(g.d) + (moved ? '<i class="plan-moved">moved</i>' : '') + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></button></li>' + (on ? planEditorHtml(d, g) : '');
+    };
+    var cut = groups.length > 7 && !state.planAll;
+    if(cut && state.planEdit && groups.slice(5, groups.length - 1).some(function(g){ return state.planEdit >= g.a && state.planEdit <= g.b; })) cut = false;
+    var shown = cut ? groups.slice(0,5) : groups;
+    return '<ul>' + shown.map(row).join('') + (cut ? '<li class="more plan-more"><button type="button" data-action="plan-all"><span>…</span><b>' + (groups.length - 6) + ' more</b></button></li>' + row(groups[groups.length-1]) : '') + '</ul>';
   }
   function emptyDraft(){
     return { id:null, type:'show', title:'', originalTitle:'', seasonLabel:'', genres:[], cast:[], nationality:'', category:(state.categories[0]?state.categories[0].id:''), folderIds:[], totalEpisodes:8, airDays:[0],
@@ -2683,7 +2756,7 @@
         '<div class="field"><label>Episode length (minutes)</label><input type="number" id="f_epmin" data-field="episodeMinutes" min="1" value="' + (d.episodeMinutes||'') + '" placeholder="e.g. 45"></div>' +
         (d.aired ? '' : '<div class="field"><label>Air days</label><div class="day-chips">' + dayChips + '</div></div>' +
         '<div class="sched-drop"><div id="fxDays">' + fxDaysHtml(d) + '</div>' +
-        '<div class="field"><label>Release plan</label><div class="release-plan" id="f_plan">' + releasePlanHtml(d) + '</div></div></div><!--/sched-drop-->' +
+        '<div class="field"><label>Release plan <span style="font-weight:400;color:var(--text-muted);">· tap a date to move one episode</span></label><div class="release-plan" id="f_plan">' + releasePlanHtml(d) + '</div><p class="plan-hint">Episodes after a moved one carry on from it on the normal air days.</p></div></div><!--/sched-drop-->' +
         '<div class="field"><label>Air time (as broadcast)</label><div class="two-col">' +
           '<select id="f_origtz" data-tz-input>' + TZ_OPTIONS.map(function(tz){ return '<option value="' + tz.v + '"' + ((d.airTimeZone||'TH')===tz.v?' selected':'') + '>' + tz.l + '</option>'; }).join('') + '</select>' +
           '<input type="time" id="f_origtime" data-origtime-input value="' + (d.airTimeOriginal||d.airTime) + '">' +
@@ -2806,7 +2879,7 @@
   // the times of upcoming episodes, from the same calculation the app uses everywhere
   function pushPlanSig(){
     return JSON.stringify(state.shows.filter(function(s){ return s.type !== 'movie'; }).map(function(s){
-      return [s.id, s.title, s.firstAirDate, s.airDays, s.airTime, s.episodesPerAiring || 1, s.premiereEpisodes || 0, s.totalEpisodes, s.skipDates || [], isDropped(s) ? 1 : 0, s.dayCounts || [], s.aired ? 1 : 0]; }));
+      return [s.id, s.title, s.firstAirDate, s.airDays, s.airTime, s.episodesPerAiring || 1, s.premiereEpisodes || 0, s.totalEpisodes, s.skipDates || [], isDropped(s) ? 1 : 0, s.dayCounts || [], s.aired ? 1 : 0, s.epDates || {}]; }));
   }
   function pushPlanItems(){
     var now = Date.now(), items = [];
@@ -3708,6 +3781,8 @@
           state.formDraft[field].splice(idx,1);
           render();
         })(); break;
+      case 'plan-edit': case 'plan-all': case 'plan-cancel': case 'plan-reset': case 'plan-save':
+        planAction(action, btn); break;
       case 'ar-mode':
         if(state.formDraft){ state.formDraft.aired = btn.getAttribute('data-value') === 'aired'; render(); } break;
       case 'off-open': offOpenSheet(); break;
