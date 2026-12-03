@@ -43,6 +43,11 @@
     ['#5C3A21','#C98A4B']
   ];
   var WEEKDAY_LABELS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  // v2.31: the week starts on Monday, and each day has its colour (see --d0…--d6 in index.html):
+  // Mon yellow, Tue pink, Wed green, Thu orange, Fri blue, Sat purple, Sun red. Indexes are JS getDay() (0 = Sunday).
+  var WEEK_ORDER = [1,2,3,4,5,6,0];
+  function weekSort(a, b){ return (a + 6) % 7 - (b + 6) % 7; }
+  function wdDot(d){ var i = typeof d === 'number' ? d : (d && !isNaN(d.getTime()) ? d.getDay() : -1); return i < 0 ? '' : '<i class="wd-dot wd' + i + '" aria-hidden="true"></i>'; }
   var PLATFORM_OPTIONS = ['Netflix','Viu','WeTV','iQIYI','Disney+','Apple TV+','HBO Go','YouTube','Local TV','Other'];
   var GENRE_OPTIONS_DEFAULT = ['Action','Comedy','Crime','Drama','Fantasy','Historical','Horror','Legal','Medical','Mystery','Political','Romance','School','Sci-Fi','Slice of Life','Sports','Supernatural','Thriller','War'];
   var VARIETY_GENRES_DEFAULT = ['Talk Show','Game Show','Reality','Cooking','Travel','Music','Talent Show','Documentary','Survival','Dating','Comedy Sketch','Awards Show','Interview','Prank'];
@@ -65,7 +70,7 @@
     var total = ((h*60 + m - diff*60) % 1440 + 1440) % 1440;
     return pad(Math.floor(total/60)) + ':' + pad(total%60);
   }
-  var APP_VERSION = 'v2.29.0';
+  var APP_VERSION = 'v2.31.0';
 
   /* ---------------- date helpers ---------------- */
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
@@ -156,7 +161,7 @@
   }
   function scheduleText(show){
     if(show.aired) return airedDetailText(show);
-    var days = (show.airDays||[]).slice().sort().map(function(i){ return WEEKDAY_LABELS[i]; });
+    var days = (show.airDays||[]).slice().sort(weekSort).map(function(i){ return wdDot(i) + WEEKDAY_LABELS[i]; });
     var joined = days.length <= 1 ? (days[0]||'—') : (days.slice(0,-1).join(', ') + ' & ' + days[days.length-1]);
     var perDrop = show.episodesPerAiring || 1;
     var freqPrefix = perDrop > 1 ? (perDrop + ' new episodes ') : 'New episodes ';
@@ -168,8 +173,8 @@
       base = 'Episodes by air day: ' + dcs.join(' · ') + (total && dsum >= total ? ' (' + joined + ' at ' + fmtTime(new Date('2000-01-01T'+(show.airTime||'20:00')+':00')) + ' Thai time)' : ', then ' + base.charAt(0).toLowerCase() + base.slice(1));
     } else if(firstDrop !== perDrop && show.firstAirDate){
       var d1 = computeEpisodeDate(show, 1);
-      if(total && firstDrop >= total) base = 'All ' + total + ' episodes on ' + fmtDate(d1) + ' at ' + fmtTime(d1) + ' Thai time';
-      else base = firstDrop + ' episode' + (firstDrop === 1 ? '' : 's') + ' on premiere day (' + fmtDate(d1) + '), then ' + base.charAt(0).toLowerCase() + base.slice(1);
+      if(total && firstDrop >= total) base = 'All ' + total + ' episodes on ' + wdDot(d1) + fmtDate(d1) + ' at ' + fmtTime(d1) + ' Thai time';
+      else base = firstDrop + ' episode' + (firstDrop === 1 ? '' : 's') + ' on premiere day (' + wdDot(d1) + fmtDate(d1) + '), then ' + base.charAt(0).toLowerCase() + base.slice(1);
     }
     base += skScheduleNote(show);
     if(show.airTimeZone && show.airTimeZone !== 'TH' && show.airTimeOriginal){
@@ -434,7 +439,7 @@
     var okDate = d.firstAirDate && !isNaN(new Date(d.firstAirDate + 'T00:00:00').getTime());
     d.dayCounts.forEach(function(v, i){
       var a = acc + 1, b = Math.min(total, acc + v); acc += v;
-      rows += '<div class="fx-day"><div class="fx-day__t"><b>Day ' + (i + 1) + '</b>' + (okDate && a <= total ? ' · ' + fmtDate(computeEpisodeDate(sh, a)) : okDate ? ' · ' + fmtDate(occurrenceDate(sh, i + 1)) : '') +
+      rows += '<div class="fx-day"><div class="fx-day__t"><b>Day ' + (i + 1) + '</b>' + (okDate && a <= total ? ' · ' + wdDot(computeEpisodeDate(sh, a)) + fmtDate(computeEpisodeDate(sh, a)) : okDate ? ' · ' + wdDot(occurrenceDate(sh, i + 1)) + fmtDate(occurrenceDate(sh, i + 1)) : '') +
         '<small>' + (a > total ? 'No episodes left' : a === b ? 'Ep ' + a : 'Ep ' + a + '–' + b) + '</small></div>' + fxStep(v, 'fx-day-step', i, 'on day ' + (i + 1)) +
         (d.dayCounts.length > 1 && i === d.dayCounts.length - 1 ? '<button type="button" class="fx-day__x" data-action="fx-day-del" aria-label="Remove day ' + (i + 1) + '">' + icon('close') + '</button>' : d.dayCounts.length > 1 ? '<span class="fx-day__sp"></span>' : '') + '</div>';
     });
@@ -1632,7 +1637,7 @@
     var W = 300, H = 70, cw = W/7, svg = '<svg viewBox="0 0 ' + W + ' ' + (H+16) + '" width="100%">';
     st.byDow.forEach(function(v, i){
       var hh = H*(v/max), x = cw*i + cw/2 - 9;
-      if(v) svg += '<path d="' + stRoundTop(x, H-hh, 18, hh, 4) + '" style="fill:var(--st-bar);opacity:' + (i === bi ? 1 : .45) + '"/>';
+      if(v) svg += '<path d="' + stRoundTop(x, H-hh, 18, hh, 4) + '" style="fill:var(--d' + WEEK_ORDER[i] + ');opacity:' + (i === bi ? 1 : .5) + '"/>';
       svg += '<rect x="' + (cw*i) + '" y="0" width="' + cw + '" height="' + H + '" fill="transparent" data-tip="' + ST_DOW[i] + ' · ' + stHm(v) + '"/><text x="' + (cw*i + cw/2) + '" y="' + (H+13) + '" font-size="10" text-anchor="middle" style="fill:var(--text-muted)" font-weight="' + (i === bi ? 800 : 500) + '">' + ST_DOW[i] + '</text>';
     });
     svg += '</svg>';
@@ -1748,7 +1753,7 @@
      Everything happens on the phone: the image is drawn on a canvas from the wrap's own numbers and
      posters, then handed to the iPhone share sheet (or saved). Nothing is uploaded, nothing is saved
      to the app's data. */
-  var stShare = { open:false, mode:'wrap', style:'grid', hours:true, file:null, imgs:null, busy:0, opt:{ rating:true, feel:true, prog:true, plat:true }, showId:null, ep:0, draft:null, img:null };
+  var stShare = { look:(function(){ try { return localStorage.getItem('twatched_storylook') === 'full' ? 'full' : 'card'; } catch(e){ return 'card'; } })(), open:false, mode:'wrap', style:'grid', hours:true, file:null, imgs:null, busy:0, opt:{ rating:true, feel:true, prog:true, plat:true }, showId:null, ep:0, draft:null, img:null };
   function stShareOpen(){
     if(!stStory.st) return;
     stShare.mode = 'wrap';
@@ -1924,8 +1929,9 @@
       '<p class="st-share-sub">' + (ep ? 'Episode ' + ep + ' · ' : '') + stEsc(show.title) + '</p>' +
       (ep ? '' : '<div class="st-share-styles st-share-views">' + [['story','Story'],['review','Review']].map(function(v){ return '<button type="button" class="' + ((review ? 'review' : 'story') === v[0] ? 'on' : '') + '" data-action="share-view" data-value="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div>') +
       '<div class="st-share-pv"><canvas id="stShareCv" width="1080" height="1920"></canvas></div>' +
+      (review ? '' : '<div class="st-share-styles st-share-look" role="group" aria-label="Poster size">' + [['card','Card'],['full','Full screen']].map(function(v){ return '<button type="button" class="' + (stShare.look === v[0] ? 'on' : '') + '" data-action="share-look" data-value="' + v[0] + '" aria-pressed="' + (stShare.look === v[0]) + '">' + v[1] + '</button>'; }).join('') + '</div>') +
       (review ? stRvFieldsHtml(show) : '<div class="st-share-opts">' + [['rating','Rating'],['feel','Feelings'],['prog','Progress &amp; time']].concat(canStop ? [['drop','Show that I stopped watching']] : [], ep && show.platform ? [['plat','Platform tag (' + stEsc(show.platform) + ')']] : []).map(function(o){
-        return '<button type="button" class="st-share-toggle' + (stShare.opt[o[0]] ? ' on' : '') + '" data-action="share-opt" data-value="' + o[0] + '" aria-pressed="' + stShare.opt[o[0]] + '"><span class="sw"><i></i></span>' + o[1] + '</button>'; }).join('') + '</div>' + '<div class="st-rv st-pic2">' + stPic2Html() + '</div>') +
+        return '<button type="button" class="st-share-toggle' + (stShare.opt[o[0]] ? ' on' : '') + '" data-action="share-opt" data-value="' + o[0] + '" aria-pressed="' + stShare.opt[o[0]] + '"><span class="sw"><i></i></span>' + o[1] + '</button>'; }).join('') + '</div>' + (stShare.look === 'full' ? '' : '<div class="st-rv st-pic2">' + stPic2Html() + '</div>')) +
       '<div class="st-share-actions"><button type="button" data-action="share-save">Save image</button><button type="button" class="primary" data-action="share-go">Share…</button></div>' +
       '<p class="st-share-msg" id="stShareMsg"></p>';
     host.classList.add('on'); document.getElementById('stShareScrim').classList.add('on');
@@ -1993,18 +1999,43 @@
     // Content starts below Instagram's top bar (y 250); the app name sits at the very bottom.
     var stopped = !ep && !movie && o.drop && isDropped(show);
     var kick = ep ? 'Just watched' : movie ? 'Movie night' : stopped ? 'Stopped watching' : show.watched >= total ? 'Finished' : show.watched > 0 ? 'Now watching' : 'On my list';
-    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = '800 28px Manrope, sans-serif'; stSpaced(ctx, 4); ctx.fillText(kick.toUpperCase(), 540, 300); stSpaced(ctx, 0);
-    // the poster, and the optional 2nd picture beside it (both a little smaller then)
-    var pic2 = stShare.rv && stShare.rv.showId === show.id ? stShare.rv.pic2 : null;
-    var PH = pic2 ? 600 : 705, pw1 = Math.round(PH * 2/3), pw2 = pic2 ? Math.round(PH * Math.max(.55, Math.min(1.2, pic2.width / pic2.height))) : 0;
-    if(pw1 + (pic2 ? 30 + pw2 : 0) > 960){ var pk = 960 / (pw1 + 30 + pw2); PH = Math.round(PH*pk); pw1 = Math.round(pw1*pk); pw2 = Math.round(pw2*pk); }
-    var px0 = Math.round(540 - (pw1 + (pic2 ? 30 + pw2 : 0)) / 2), pBot = 335 + PH, pRight = px0 + pw1 + (pic2 ? 30 + pw2 : 0);
-    stCropPoster(ctx, show, im, px0, 335, pw1, PH, 30);
-    if(pic2) stRvImage(ctx, pic2, px0 + pw1 + 30, 335, pw2, PH, 30);
+    // v2.30: the poster as big as the space allows. Text below it is measured first, so turning on
+    // Rating / Feelings / Progress makes the poster smaller instead of pushing text off the bottom.
+    var pic2 = stShare.rv && stShare.rv.showId === show.id ? stShare.rv.pic2 : null, full = stShare.look === 'full';
+    if(full) pic2 = null;   // Full screen uses the poster only
+    var _er = ep ? (stShare.draft || epRating(show, ep) || {}) : null;
+    var _sub = ep ? [stEpDate(show, ep), o.prog && total ? ep + ' of ' + total : ''].filter(Boolean).join(' · ') : [show.seasonLabel, show.originalTitle || (movie && show.releaseYear ? String(show.releaseYear) : '')].filter(Boolean).join(' · ');
+    var _score = ep ? (_er.r || 0) : movie ? (show.rating || 0) : (show.seriesRating || epAverage(show));
+    var _feels = ep ? (_er.e || []) : (movie ? [] : feelingCounts(show).slice(0,3));
+    var need = 90 + (_sub ? 52 : 0) + (o.rating && _score ? 88 : 0) + (o.feel && _feels.length ? 108 : 0);
+    if(stopped && total) need += 120 + (dropReasonText(show) ? 64 : 0);
+    else if(o.prog){ if(movie) need += 70; else if(total) need += 70 + (ep ? 0 : 44); }
+    var PH, pw1, px0, pTop, pBot, pRight, kickY = 300;
+    if(full){
+      // poster across the whole top of the story, fading into the dark below
+      var FB = 1320; pTop = 335; px0 = 40; pw1 = 1000; PH = FB; pBot = FB - 80; pRight = 1024;
+      ctx.save(); stCropPoster(ctx, show, im, -20, -20, 1120, FB + 20, 0); ctx.restore();
+      var fd = ctx.createLinearGradient(0, FB - 560, 0, FB); fd.addColorStop(0, 'rgba(14,14,18,0)'); fd.addColorStop(1, 'rgba(14,14,18,1)'); ctx.fillStyle = fd; ctx.fillRect(0, FB - 560, 1080, 562);
+      ctx.fillStyle = 'rgba(14,14,18,1)'; ctx.fillRect(0, FB, 1080, 1920 - FB);
+      var tp = ctx.createLinearGradient(0, 0, 0, 420); tp.addColorStop(0, 'rgba(0,0,0,.55)'); tp.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = tp; ctx.fillRect(0, 0, 1080, 420);
+    } else if(pic2){
+      // two pictures side by side, the same size, across the full width
+      pTop = 335; PH = Math.min(1180, 1790 - pTop - need - 40); pw1 = Math.round(PH * 2/3);
+      if(pw1 * 2 + 20 > 1040){ PH = Math.round(PH * 1040 / (pw1 * 2 + 20)); pw1 = Math.round(PH * 2/3); }
+      px0 = Math.round(540 - (pw1 * 2 + 20) / 2); pBot = pTop + PH; pRight = px0 + pw1 * 2 + 20;
+      stCropPoster(ctx, show, im, px0, pTop, pw1, PH, 30);
+      stRvImage(ctx, pic2, px0 + pw1 + 20, pTop, pw1, PH, 30);
+    } else {
+      // one picture: starts higher and stops earlier, leaving room at the bottom for your own text in Instagram
+      kickY = 215; pTop = 250; PH = Math.max(560, Math.min(1080, 1560 - pTop - need)); pw1 = Math.round(PH * 2/3);
+      px0 = Math.round(540 - pw1 / 2); pBot = pTop + PH; pRight = px0 + pw1;
+      stCropPoster(ctx, show, im, px0, pTop, pw1, PH, 30);
+    }
+    ctx.textAlign = 'center'; ctx.fillStyle = full ? '#fff' : 'rgba(255,255,255,.85)'; ctx.font = '800 28px Manrope, sans-serif'; stSpaced(ctx, 4); ctx.fillText(kick.toUpperCase(), 540, kickY); stSpaced(ctx, 0);
     if(ep){ // corner tag
       var tag = 'EPISODE ' + ep; ctx.font = '800 26px Manrope, sans-serif'; stSpaced(ctx, 3); var tw = ctx.measureText(tag).width + 44;
-      stRR(ctx, px0 + 20, 355, tw, 56, 28); ctx.fillStyle = 'rgba(15,17,28,.72)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(tag, px0 + 42, 393); stSpaced(ctx, 0); ctx.textAlign = 'center';
+      stRR(ctx, px0 + 20, pTop + 20, tw, 56, 28); ctx.fillStyle = 'rgba(15,17,28,.72)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(tag, px0 + 42, pTop + 58); stSpaced(ctx, 0); ctx.textAlign = 'center';
       if(o.plat && show.platform) stPlatSticker(ctx, show.platform, pRight + 16, pBot - 10, 32);
     }
     var y = pBot + 90; ctx.fillStyle = '#fff'; stFitFont(ctx, show.title, 940, 64, '600', 'Fraunces, Georgia, serif'); ctx.fillText(stClip(ctx, show.title, 940), 540, y);
@@ -2330,7 +2361,7 @@
           '<div class="ep-card__body">' +
             '<p class="ep-card__show">' + a.show.title + '</p>' +
             '<h3 class="ep-card__ep">Episode ' + a.info.number + (waiting > 1 ? '<span class="ep-card__count" aria-label="' + waiting + ' episodes out and not watched yet">×' + waiting + '</span>' : '') + '</h3>' +
-            '<p class="ep-card__meta">' + (a.show.aired ? airedLabel(a.show) : 'Released ' + fmtDateTime(a.info.airDate)) + (a.show.episodeMinutes ? ' · ' + a.show.episodeMinutes + ' min' : '') + '</p>' +
+            '<p class="ep-card__meta">' + (a.show.aired ? airedLabel(a.show) : 'Released ' + wdDot(a.info.airDate) + fmtDateTime(a.info.airDate)) + (a.show.episodeMinutes ? ' · ' + a.show.episodeMinutes + ' min' : '') + '</p>' +
             stopTagHtml(a.show) + stopBtnHtml(a.show, a.info.number) +
           '</div>' +
           '<button class="check-btn" data-action="check-episode" data-show="' + a.show.id + '" aria-label="Mark episode ' + a.info.number + ' of ' + a.show.title + ' watched">' + icon('check') + '</button>' +
@@ -2357,7 +2388,7 @@
               (u.show.posterImage ? '' : '<span>' + initialOf(u.show) + '</span>') +
             '</div>' +
             '<div class="upcoming-info"><p class="t1">' + u.show.title + '</p><p class="t2">Episode ' + u.info.number + '</p></div>' +
-            '<div class="upcoming-right"><p class="upcoming-when">' + fmtDate(u.info.airDate) + '</p><span class="dday ' + dd.cls + '">' + dd.text + '</span></div>' +
+            '<div class="upcoming-right"><p class="upcoming-when">' + wdDot(u.info.airDate) + fmtDate(u.info.airDate) + '</p><span class="dday ' + dd.cls + '">' + dd.text + '</span></div>' +
           '</div>';
         });
         out += '</div>';
@@ -2646,11 +2677,11 @@
           rows += '<li class="ep-row ep-row--watched ep-row--rateable" data-action="open-rate" data-show="' + show.id + '" data-ep="' + i + '"><span class="ep-row__num">' + icon('check') + '</span><span class="ep-row__title">Episode ' + i + durSuffix + miniRatingHtml(show, i) + '</span>' + kuDateCell(show, i, d) + epShareBtn(show, i) + '</li>';
         }
       } else if(i === show.watched+1 && info.aired){
-        rows += '<li class="ep-row ep-row--ready" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><button class="ep-row__check" data-action="check-episode" data-show="' + show.id + '" aria-label="Mark episode ' + i + ' watched">' + icon('check') + '</button><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">' + fmtDateTime(d) + '</span></li>';
+        rows += '<li class="ep-row ep-row--ready" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><button class="ep-row__check" data-action="check-episode" data-show="' + show.id + '" aria-label="Mark episode ' + i + ' watched">' + icon('check') + '</button><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">' + wdDot(d) + fmtDateTime(d) + '</span></li>';
       } else if(i === show.watched+1){
-        rows += '<li class="ep-row ep-row--waiting" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><span class="ep-row__num">' + icon('clock') + '</span><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">Airs ' + fmtDateTime(d) + '</span></li>';
+        rows += '<li class="ep-row ep-row--waiting" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><span class="ep-row__num">' + icon('clock') + '</span><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">Airs ' + wdDot(d) + fmtDateTime(d) + '</span></li>';
       } else {
-        rows += '<li class="ep-row ep-row--locked" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><span class="ep-row__num">' + icon('lock') + '</span><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">' + fmtDate(d) + '</span></li>';
+        rows += '<li class="ep-row ep-row--locked" data-action="skip-ask" data-show="' + show.id + '" data-ep="' + i + '"><span class="ep-row__num">' + icon('lock') + '</span><span class="ep-row__title">Episode ' + i + durSuffix + '</span><span class="ep-row__date">' + wdDot(d) + fmtDate(d) + '</span></li>';
       }
     }
     var deleteConfirming = state.confirmDeleteId === show.id;
@@ -2705,7 +2736,7 @@
       var moved = false, tch = false, tms = d.epTimes || {}; for(var e = g.a; e <= g.b; e++){ if(pins[String(e)]) moved = true; if(tms[String(e)]) tch = true; }
       var own = epTimeOwn(sh, g.a); if(own && convertToThaiTime(own, sh.airTimeZone) !== sh.airTime) tch = true;
       var on = state.planEdit && state.planEdit >= g.a && state.planEdit <= g.b;
-      return '<li class="plan-row' + (on ? ' on' : '') + '"><button type="button" data-action="plan-edit" data-ep="' + g.a + '" aria-expanded="' + !!on + '" aria-label="Change the date or time of ' + (g.a === g.b ? 'episode ' + g.a : 'episodes ' + g.a + ' to ' + g.b) + '"><span>' + fmtDate(g.d) + ' <em class="plan-t' + (tch ? ' ch' : '') + '">' + fmtTime(g.d) + '</em>' + (moved ? '<i class="plan-moved">moved</i>' : '') + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></button></li>' + (on ? planEditorHtml(d, g) : '');
+      return '<li class="plan-row' + (on ? ' on' : '') + '"><button type="button" data-action="plan-edit" data-ep="' + g.a + '" aria-expanded="' + !!on + '" aria-label="Change the date or time of ' + (g.a === g.b ? 'episode ' + g.a : 'episodes ' + g.a + ' to ' + g.b) + '"><span>' + wdDot(g.d) + fmtDate(g.d) + ' <em class="plan-t' + (tch ? ' ch' : '') + '">' + fmtTime(g.d) + '</em>' + (moved ? '<i class="plan-moved">moved</i>' : '') + '</span><b>' + (g.a === g.b ? 'Ep ' + g.a : 'Ep ' + g.a + '–' + g.b) + '</b></button></li>' + (on ? planEditorHtml(d, g) : '');
     };
     var cut = groups.length > 7 && !state.planAll;
     if(cut && state.planEdit && groups.slice(5, groups.length - 1).some(function(g){ return state.planEdit >= g.a && state.planEdit <= g.b; })) cut = false;
@@ -2883,8 +2914,8 @@
       '</div>';
     }
 
-    var dayChips = WEEKDAY_LABELS.map(function(lbl,i){
-      return '<button type="button" class="day-chip' + (d.airDays.indexOf(i)!==-1?' active':'') + '" data-action="toggle-day" data-day="' + i + '">' + lbl + '</button>';
+    var dayChips = WEEK_ORDER.map(function(i){ var lbl = WEEKDAY_LABELS[i];
+      return '<button type="button" class="day-chip wd' + i + (d.airDays.indexOf(i)!==-1?' active':'') + '" data-action="toggle-day" data-day="' + i + '" aria-pressed="' + (d.airDays.indexOf(i)!==-1) + '">' + lbl + '</button>';
     }).join('');
     return '<div class="screen-pad">' +
       '<div class="form-head"><h2>' + (isEdit ? 'Edit show' : 'Add a show') + '</h2><button type="button" data-action="cancel-form">Cancel</button></div>' +
@@ -3228,8 +3259,8 @@
   function kuDateCell(show, ep, d){
     if(show.aired) return '';
     var l = kuLag(show, ep);
-    if(l == null) return '<span class="ep-row__date">' + fmtDate(d) + '</span>';
-    return '<span class="ep-row__date ku-date"><span>' + fmtDate(d) + '</span><span class="ku-tag" style="--c:var(' + KU_B[kuBucket(l)][3] + ')">' + (l < 1 ? 'within the hour' : kuFmt(l) + ' after') + '</span></span>';
+    if(l == null) return '<span class="ep-row__date">' + wdDot(d) + fmtDate(d) + '</span>';
+    return '<span class="ep-row__date ku-date"><span>' + wdDot(d) + fmtDate(d) + '</span><span class="ku-tag" style="--c:var(' + KU_B[kuBucket(l)][3] + ')">' + (l < 1 ? 'within the hour' : kuFmt(l) + ' after') + '</span></span>';
   }
   // Browse: emoji at the bottom-right of the poster
   function kuShowBadge(show){
@@ -3317,7 +3348,7 @@
     touch(); render(); showToast('Break removed · ' + fmtDate(new Date(iso + 'T00:00:00')));
   }
   function skBreakRow(show, iso){
-    return '<li class="ep-row ep-row--break"><span class="ep-row__num">' + icon('close') + '</span><span class="ep-row__title">No episode <small>break</small></span><span class="ep-row__date">' + fmtDate(new Date(iso + 'T00:00:00')) + '</span>' +
+    return '<li class="ep-row ep-row--break"><span class="ep-row__num">' + icon('close') + '</span><span class="ep-row__title">No episode <small>break</small></span><span class="ep-row__date">' + wdDot(new Date(iso + 'T00:00:00')) + fmtDate(new Date(iso + 'T00:00:00')) + '</span>' +
       '<button type="button" class="sk-undo" data-action="skip-undo" data-show="' + show.id + '" data-date="' + iso + '">Undo</button></li>';
   }
   function skScheduleNote(show){
@@ -3871,6 +3902,9 @@
       case 'share-rate':
         // shares what's on the sheet right now, even before Save
         if(state.rateSheet) stShareOpenShow(state.rateSheet.showId, state.rateSheet.ep, { r: state.rateSheet.r, e: state.rateSheet.e.slice() }); break;
+      case 'share-look':
+        stShare.look = btn.getAttribute('data-value') === 'full' ? 'full' : 'card'; try { localStorage.setItem('twatched_storylook', stShare.look); } catch(e){}
+        stShareReopen(); break;
       case 'share-view':
         stShare.view = btn.getAttribute('data-value') === 'review' ? 'review' : 'story'; stShareOpenShow(stShare.showId, 0, null, true); break;
       case 'share-rv-opt':

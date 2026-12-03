@@ -762,6 +762,17 @@
   .st-rv-add{ display:block; text-align:center; margin-top:8px; padding:10px; border:1.5px dashed var(--border); border-radius:12px; color:var(--teal); font-weight:800; font-size:13.5px; cursor:pointer; }
   .st-rv-pic{ display:flex; align-items:center; justify-content:space-between; margin-top:8px; padding:8px 12px; border-radius:12px; background:var(--surface-2); font-weight:700; font-size:13px; }
   .st-rv-pic button{ border:none; background:none; color:#E2725B; font:800 13px var(--font-body); cursor:pointer; }
+  /* v2.31: day colours — Mon yellow, Tue pink, Wed green, Thu orange, Fri blue, Sat purple, Sun red (0 = Sunday) */
+  :root{ --d1:#F5C842; --d2:#F472B6; --d3:#34D399; --d4:#FB923C; --d5:#60A5FA; --d6:#A78BFA; --d0:#F87171; }
+  .wd1{ --dc:var(--d1); --dk:#2a2000; } .wd2{ --dc:var(--d2); --dk:#fff; } .wd3{ --dc:var(--d3); --dk:#06241a; } .wd4{ --dc:var(--d4); --dk:#2a1200; }
+  .wd5{ --dc:var(--d5); --dk:#fff; } .wd6{ --dc:var(--d6); --dk:#fff; } .wd0{ --dc:var(--d0); --dk:#fff; }
+  .wd-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--dc); margin-right:5px; vertical-align:1px; flex:none; }
+  .day-chip[class*="wd"]{ position:relative; overflow:hidden; }
+  .day-chip[class*="wd"]::after{ content:""; position:absolute; left:8px; right:8px; bottom:4px; height:3px; border-radius:2px; background:var(--dc); }
+  .day-chip[class*="wd"].active{ background:var(--dc); border-color:var(--dc); color:var(--dk); }
+  .day-chip[class*="wd"].active::after{ display:none; }
+  /* v2.30: Card / Full screen */
+  .st-share-styles.st-share-look{ grid-template-columns:repeat(2,1fr); margin:12px 0 2px; }
   .st-share-styles.st-share-views{ grid-template-columns:repeat(2,1fr); margin-bottom:12px; }
   /* v2.22: episodes per air day, genre editing, sub / dub */
   .fx-seg{ display:grid; grid-template-columns:1fr 1fr; gap:3px; padding:3px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); }
@@ -1029,6 +1040,6 @@
     <input type="file" accept="image/*" id="posterFileInput" style="display:none">
     <input type="file" accept="image/*" id="castFileInput" style="display:none">
   </div>
-<script src="app.js?v=243"></script>
+<script src="app.js?v=245"></script>
 </body>
 </html>
