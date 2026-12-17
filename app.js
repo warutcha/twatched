@@ -70,7 +70,7 @@
     var total = ((h*60 + m - diff*60) % 1440 + 1440) % 1440;
     return pad(Math.floor(total/60)) + ':' + pad(total%60);
   }
-  var APP_VERSION = 'v2.31.0';
+  var APP_VERSION = 'v2.31.1';
 
   /* ---------------- date helpers ---------------- */
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
@@ -727,10 +727,17 @@
   }
   function sbRepo(){ return state.gh ? state.gh.owner + '/' + state.gh.repo : ''; }
   function sbOk(){ return !!(syncBase && state.gh && syncBase.repo === sbRepo() && syncBase.shows); }
-  function syncBaseSave(){
-    if(!state.gh) return; var shows = {};
+  // v2.31.1 fix: the sync base must describe what GitHub actually holds. It is taken at the moment the
+  // data is read or sent, not when the upload finishes: a rating saved while an upload was still on its
+  // way used to be counted as "already in GitHub", and the next sync then threw it away.
+  function syncBaseTake(repo){
+    var shows = {};
     state.shows.forEach(function(s){ shows[s.id] = sbShow(s); });
-    syncBase = { at: Date.now(), repo: sbRepo(), shows: shows, meta: vh(metaObj()) };
+    return { at: Date.now(), repo: repo, shows: shows, meta: vh(metaObj()) };
+  }
+  function syncBaseSave(taken){
+    if(!state.gh) return;
+    syncBase = taken && taken.repo === sbRepo() ? taken : syncBaseTake(sbRepo());
     try { localStorage.setItem(SB_KEY, JSON.stringify(syncBase)); } catch(e){}
   }
   function syncBaseClear(){ syncBase = null; try { localStorage.removeItem(SB_KEY); } catch(e){} }
@@ -1331,13 +1338,15 @@
     if(!state.gh) return Promise.resolve({ ok:false, reason:'skip' });
     if(state.syncing){ state.syncQueued = true; return Promise.resolve({ ok:false, reason:'skip' }); }
     state.syncing = true;
+    var taken = null;   // what GitHub holds after this sync, taken when it is read or sent
     function finish(){
       state.syncing = false;
       if(state.syncQueued){ state.syncQueued = false; setTimeout(syncAndMaybeRender, 0); }
     }
     return ghGetFile(state.gh).then(function(remote){
       if(!remote.exists){
-        return ghPutFile(state.gh, syncPayload()).then(function(put){
+        var first = syncPayload(); taken = syncBaseTake(sbRepo());
+        return ghPutFile(state.gh, first).then(function(put){
           state.ghSha = put.content.sha;
           return { ok:true, action:'created' };
         });
@@ -1346,6 +1355,7 @@
       if(remote.data === null) throw new Error('Remote data.json could not be read');
       var res = applyRemote(remote.data);
       if(res.changedLocal) persistLocal();
+      taken = syncBaseTake(sbRepo());
       if(!res.needsPush){
         state.ghSha = remote.sha;
         return { ok:true, action: res.changedLocal ? 'pulled' : 'up-to-date' };
@@ -1356,7 +1366,7 @@
       });
     }).then(function(result){
       state.lastSyncedAt = Date.now();
-      syncBaseSave(); netDown = false;
+      syncBaseSave(taken); netDown = false;
       finish();
       return result;
     }).catch(function(err){
@@ -3725,15 +3735,18 @@
     var candidate = { owner:owner, repo:repo, token:token };
     state.ghStatus = { type:'info', msg:'Connecting…' };
     render();
+    var cTaken = null, cRepo = candidate.owner + '/' + candidate.repo;
     ghGetFile(candidate).then(function(remote){
       if(!remote.exists){
-        return ghPutFile(candidate, syncPayload()).then(function(put){
+        var first = syncPayload(); cTaken = syncBaseTake(cRepo);
+        return ghPutFile(candidate, first).then(function(put){
           state.ghSha = put.content.sha;
         });
       }
       if(remote.data === null) throw new Error('Remote data.json could not be read');
       var res = applyRemote(remote.data);
       if(res.changedLocal) persistLocal();
+      cTaken = syncBaseTake(cRepo);
       state.ghSha = remote.sha;
       if(res.needsPush){
         return ghPutFile(candidate, syncPayload(), remote.sha).then(function(put){ state.ghSha = put.content.sha; });
@@ -3742,7 +3755,7 @@
       state.gh = candidate;
       saveGH(candidate);
       state.lastSyncedAt = Date.now();
-      syncBaseSave(); netDown = false;
+      syncBaseSave(cTaken); netDown = false;
       state.ghStatus = { type:'success', msg:'Connected.' };
       persistLocal();
       render();
