@@ -70,7 +70,7 @@
     var total = ((h*60 + m - diff*60) % 1440 + 1440) % 1440;
     return pad(Math.floor(total/60)) + ':' + pad(total%60);
   }
-  var APP_VERSION = 'v2.31.1';
+  var APP_VERSION = 'v2.32.0';
 
   /* ---------------- date helpers ---------------- */
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
@@ -1998,6 +1998,7 @@
   }
   function stShareRenderShow(ctx, im){
     var show = getShow(stShare.showId); if(!show) return;
+    if(stShare.mode === 'ep' && stShare.ep && stShare.look === 'full') return stShareRenderEpFull(ctx, im);
     var o = stShare.opt, movie = show.type === 'movie', ep = stShare.mode === 'ep' ? stShare.ep : 0, total = show.totalEpisodes || 0;
     ctx.clearRect(0,0,1080,1920); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     // soft blurred backdrop of the poster
@@ -2078,6 +2079,40 @@
     }
     // Always centred: the feelings chips leave the alignment on "left", and with Progress & time switched off
     // nothing after them set it back, so the name slid to the right.
+    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '800 26px Manrope, sans-serif'; stSpaced(ctx, 6); ctx.fillText('TWATCHED', 540, 1856); stSpaced(ctx, 0);
+    ctx.textAlign = 'left';
+  }
+  // v2.32: an episode shared in Full screen. Nothing on top of the poster's faces; one tidy block under it:
+  // "JUST WATCHED · EPISODE 8", the title, date · platform, then rating, feelings and progress if they are on.
+  // The block starts at the same height every time, leaving the bottom free for your own text in Instagram.
+  function stShareRenderEpFull(ctx, im){
+    var show = getShow(stShare.showId), o = stShare.opt, ep = stShare.ep, total = show.totalEpisodes || 0;
+    var er = stShare.draft || epRating(show, ep) || {}, score = er.r || 0, feels = er.e || [];
+    var date = stEpDate(show, ep), plat = o.plat && show.platform ? show.platform : '', GOLD = '#F2B544';
+    ctx.clearRect(0, 0, 1080, 1920); ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#0e0e12'; ctx.fillRect(0, 0, 1080, 1920);
+    var y = 1262;
+    stCropPoster(ctx, show, im, 0, 0, 1080, 1620, 0);
+    var tp = ctx.createLinearGradient(0, 0, 0, 380); tp.addColorStop(0, 'rgba(0,0,0,.5)'); tp.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = tp; ctx.fillRect(0, 0, 1080, 380);
+    var fd = ctx.createLinearGradient(0, y - 440, 0, y - 30); fd.addColorStop(0, 'rgba(14,14,18,0)'); fd.addColorStop(1, 'rgba(14,14,18,1)'); ctx.fillStyle = fd; ctx.fillRect(0, y - 440, 1080, 412);
+    ctx.fillStyle = '#0e0e12'; ctx.fillRect(0, y - 30, 1080, 1950 - y);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = GOLD; ctx.font = '800 30px Manrope, sans-serif'; stSpaced(ctx, 5); ctx.fillText('JUST WATCHED  ·  EPISODE ' + ep, 540, y); stSpaced(ctx, 0);
+    y += 92; ctx.fillStyle = '#fff'; stFitFont(ctx, show.title, 940, 70, '600', 'Fraunces, Georgia, serif'); ctx.fillText(stClip(ctx, show.title, 940), 540, y);
+    var sub = [date, plat].filter(Boolean).join('  ·  ');
+    if(sub){ y += 56; ctx.globalAlpha = .8; ctx.fillStyle = '#fff'; stFitFont(ctx, sub, 900, 32, '600', 'Manrope, sans-serif'); ctx.fillText(stClip(ctx, sub, 900), 540, y); ctx.globalAlpha = 1; }
+    if(o.rating && score){
+      y += 84; var txt = fmt10(score); ctx.font = '600 49px Fraunces, Georgia, serif'; var tw = ctx.measureText(txt).width, sw = 10*44 + 9*44*0.14, x0 = 540 - (sw + 22 + tw)/2;
+      stStars(ctx, score, x0, y, 44, 'left'); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText(txt, x0 + sw + 22, y + 18); ctx.textAlign = 'center';
+      y += 10;
+    }
+    if(o.feel && feels.length){ y += 52; stChips(ctx, feels, y); y += 64; ctx.textAlign = 'center'; }
+    if(o.prog && total){
+      y += 54; var bw = 400, bx = 300, p = Math.min(1, ep / total);
+      stRR(ctx, bx, y, bw, 12, 6); ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fill();
+      stRR(ctx, bx, y, Math.max(12, bw * p), 12, 6); ctx.fillStyle = GOLD; ctx.fill();
+      ctx.textAlign = 'left'; ctx.font = '800 28px Manrope, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(ep + ' / ' + total, bx + bw + 24, y + 14);
+    }
     ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.font = '800 26px Manrope, sans-serif'; stSpaced(ctx, 6); ctx.fillText('TWATCHED', 540, 1856); stSpaced(ctx, 0);
     ctx.textAlign = 'left';
   }
